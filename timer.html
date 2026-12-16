@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#10131d">
+  <title>Tempo — Timer & Stopwatch</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0d1018;
+      --panel: #151a26;
+      --panel-2: #1b2231;
+      --text: #f4f6fb;
+      --muted: #929bad;
+      --line: rgba(255,255,255,.09);
+      --accent: #8b7cff;
+      --accent-2: #47d7c5;
+      --danger: #ff7185;
+      --shadow: 0 18px 55px rgba(0,0,0,.28);
+    }
+    [data-theme="light"] {
+      color-scheme: light;
+      --bg: #f2f4fa;
+      --panel: #ffffff;
+      --panel-2: #f0f2f9;
+      --text: #202437;
+      --muted: #687187;
+      --line: rgba(28,36,57,.11);
+      --accent: #6757e8;
+      --accent-2: #119c91;
+      --danger: #d94f68;
+      --shadow: 0 18px 55px rgba(38,45,75,.09);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse at 12% 0%, rgba(139,124,255,.13), transparent 34%),
+        radial-gradient(ellipse at 90% 20%, rgba(71,215,197,.08), transparent 28%),
+        var(--bg);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      transition: background .25s, color .25s;
+    }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    .app { width: min(1120px, calc(100% - 36px)); margin: 0 auto; padding: 28px 0 42px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 30px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 42px; height: 42px; display: grid; place-items: center; border-radius: 14px;
+      color: white; font-size: 20px; font-weight: 800;
+      background: linear-gradient(135deg, var(--accent), #bd78f5);
+      box-shadow: 0 8px 24px rgba(139,124,255,.3);
+    }
+    h1 { font-size: 20px; letter-spacing: -.5px; margin: 0; }
+    .brand p { color: var(--muted); font-size: 12px; margin: 3px 0 0; }
+    .header-actions { display: flex; align-items: center; gap: 10px; }
+    .clock { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; margin-right: 8px; }
+    .icon-btn, .sound-toggle {
+      border: 1px solid var(--line); color: var(--text); background: var(--panel);
+      border-radius: 12px; min-height: 40px; padding: 0 13px; transition: .2s;
+    }
+    .icon-btn:hover, .sound-toggle:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .dashboard { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(290px, .85fr); gap: 20px; }
+    .card {
+      background: color-mix(in srgb, var(--panel) 94%, transparent);
+      border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--shadow);
+      padding: 25px;
+    }
+    .timer-card { min-height: 555px; display: flex; flex-direction: column; }
+    .tabs { display: inline-flex; align-self: flex-start; padding: 5px; gap: 4px; border-radius: 14px; background: var(--panel-2); }
+    .tab {
+      border: 0; color: var(--muted); background: transparent; padding: 10px 18px; border-radius: 10px;
+      font-size: 13px; font-weight: 650; transition: .2s;
+    }
+    .tab.active { background: var(--panel); color: var(--text); box-shadow: 0 2px 10px rgba(0,0,0,.12); }
+    .mode-content { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 28px 0 14px; }
+    .eyebrow { text-transform: uppercase; letter-spacing: 2px; font-size: 10px; font-weight: 750; color: var(--muted); }
+    .ring-wrap { width: min(310px, 76vw); aspect-ratio: 1; position: relative; display: grid; place-items: center; margin: 22px 0 24px; }
+    .ring { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+    .ring circle { fill: none; stroke-width: 7; }
+    .ring .track { stroke: var(--panel-2); }
+    .ring .progress {
+      stroke: url(#ringGradient); stroke-linecap: round;
+      transition: stroke-dashoffset .25s linear;
+      filter: drop-shadow(0 0 7px rgba(139,124,255,.25));
+    }
+    .time-display {
+      position: absolute; font-size: clamp(42px, 7vw, 65px); font-weight: 720;
+      letter-spacing: -3px; font-variant-numeric: tabular-nums; line-height: 1;
+    }
+    .time-display small { font-size: .42em; letter-spacing: -1px; color: var(--muted); }
+    .sub-status { color: var(--muted); font-size: 13px; min-height: 20px; }
+    .controls { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 7px; }
+    .btn {
+      border: 1px solid var(--line); background: var(--panel-2); color: var(--text);
+      border-radius: 13px; padding: 12px 20px; min-width: 100px; font-size: 13px; font-weight: 700;
+      transition: transform .18s, background .18s, border-color .18s;
+    }
+    .btn:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--accent); }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+    .btn.primary { color: white; border: 0; background: linear-gradient(135deg, var(--accent), #a47bf6); box-shadow: 0 8px 20px rgba(139,124,255,.22); }
+    .btn.primary:hover:not(:disabled) { filter: brightness(1.08); }
+    .btn.subtle { min-width: 80px; }
+    .side-column { display: flex; flex-direction: column; gap: 20px; }
+    .section-title { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+    h2 { margin: 0; font-size: 15px; letter-spacing: -.2px; }
+    .section-hint { color: var(--muted); font-size: 11px; }
+    .input-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .field label { display: block; color: var(--muted); font-size: 11px; margin: 0 0 7px 3px; }
+    .field input {
+      width: 100%; min-width: 0; background: var(--panel-2); color: var(--text);
+      border: 1px solid var(--line); border-radius: 12px; padding: 13px 8px;
+      text-align: center; font-size: 19px; font-weight: 650; outline: none;
+      font-variant-numeric: tabular-nums; transition: border .2s;
+    }
+    .field input:focus { border-color: var(--accent); }
+    .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 15px; }
+    .preset {
+      background: var(--panel-2); border: 1px solid var(--line); color: var(--muted);
+      padding: 10px 6px; border-radius: 11px; font-size: 12px; font-weight: 650; transition: .2s;
+    }
+    .preset:hover, .preset.selected { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel-2)); }
+    .message { min-height: 18px; margin-top: 10px; color: var(--danger); font-size: 11px; }
+    .sound-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .sound-row p { margin: 4px 0 0; color: var(--muted); font-size: 11px; }
+    .switch { position: relative; width: 43px; height: 24px; flex: 0 0 auto; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; inset: 0; border-radius: 99px; background: #626b7d; transition: .2s; cursor: pointer; }
+    .slider:before { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; border-radius: 50%; background: white; transition: .2s; }
+    .switch input:checked + .slider { background: var(--accent); }
+    .switch input:checked + .slider:before { transform: translateX(19px); }
+    .laps { margin-top: 18px; width: 100%; max-width: 340px; max-height: 120px; overflow: auto; }
+    .lap-row { display: flex; justify-content: space-between; padding: 8px 4px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .lap-row strong { color: var(--text); font-weight: 650; }
+    .stopwatch-card .mode-content { padding-top: 40px; }
+    .stopwatch-card .time-display { font-size: clamp(37px, 6vw, 58px); }
+    .stopwatch-card .ring-wrap { width: min(290px, 72vw); }
+    .footer-note { color: var(--muted); text-align: center; font-size: 11px; margin-top: 22px; }
+    .toast {
+      position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px);
+      opacity: 0; pointer-events: none; background: var(--text); color: var(--bg);
+      padding: 13px 18px; border-radius: 13px; font-size: 13px; font-weight: 700;
+      box-shadow: var(--shadow); transition: .25s; z-index: 5;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .complete .ring-wrap { animation: pulse 1.1s ease-in-out 2; }
+    @keyframes pulse { 50% { transform: scale(1.035); } }
+    @media (max-width: 800px) {
+      .dashboard { grid-template-columns: 1fr; }
+      .timer-card { min-height: 510px; }
+      .side-column { display: grid; grid-template-columns: 1fr 1fr; }
+      .side-column .card:first-child { grid-column: 1 / -1; }
+    }
+    @media (max-width: 540px) {
+      .app { width: min(100% - 22px, 440px); padding-top: 17px; }
+      header { align-items: flex-start; margin-bottom: 18px; }
+      .clock { display: none; }
+      .card { padding: 19px; border-radius: 20px; }
+      .timer-card { min-height: 485px; }
+      .side-column { display: flex; }
+      .btn { min-width: 88px; padding: 12px 15px; }
+      .time-display { letter-spacing: -2px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app" id="app">
+    <header>
+      <div class="brand">
+        <div class="logo" aria-hidden="true">T</div>
+        <div><h1>Tempo</h1><p>Make every moment count</p></div>
+      </div>
+      <div class="header-actions">
+        <span class="clock" id="clock" aria-live="off">--:--:--</span>
+        <button class="icon-btn" id="themeBtn" type="button" aria-label="Switch to light theme" title="Toggle theme">☼</button>
+      </div>
+    </header>
+
+    <div class="dashboard">
+      <section class="card timer-card" aria-label="Timer and stopwatch">
+        <div class="tabs" role="tablist" aria-label="Choose time tool">
+          <button class="tab active" id="timerTab" type="button" role="tab" aria-selected="true">Countdown</button>
+          <button class="tab" id="stopwatchTab" type="button" role="tab" aria-selected="false">Stopwatch</button>
+        </div>
+
+        <div id="timerPanel" class="mode-content" role="tabpanel" aria-labelledby="timerTab">
+          <span class="eyebrow">Time remaining</span>
+          <div class="ring-wrap" id="timerRingWrap">
+            <svg class="ring" viewBox="0 0 220 220" aria-hidden="true">
+              <defs><linearGradient id="ringGradient" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#8b7cff"/><stop offset="100%" stop-color="#47d7c5"/></linearGradient></defs>
+              <circle class="track" cx="110" cy="110" r="99"></circle>
+              <circle class="progress" id="timerProgress" cx="110" cy="110" r="99"></circle>
+            </svg>
+            <div class="time-display" id="timerDisplay" role="timer" aria-live="off">00:00:00</div>
+          </div>
+          <div class="sub-status" id="timerStatus" aria-live="polite">Ready when you are</div>
+          <div class="controls">
+            <button class="btn primary" id="timerStart" type="button">Start timer</button>
+            <button class="btn" id="timerReset" type="button">Reset</button>
+          </div>
+        </div>
+
+        <div id="stopwatchPanel" class="mode-content stopwatch-card" role="tabpanel" aria-labelledby="stopwatchTab" hidden>
+          <span class="eyebrow">Elapsed time</span>
+          <div class="ring-wrap">
+            <svg class="ring" viewBox="0 0 220 220" aria-hidden="true">
+              <circle class="track" cx="110" cy="110" r="99"></circle>
+              <circle class="progress" id="stopwatchProgress" cx="110" cy="110" r="99"></circle>
+            </svg>
+            <div class="time-display" id="stopwatchDisplay" role="timer" aria-live="off">00:00:00<small>.00</small></div>
+          </div>
+          <div class="sub-status" id="stopwatchStatus" aria-live="polite">Ready to begin</div>
+          <div class="controls">
+            <button class="btn primary" id="stopwatchStart" type="button">Start</button>
+            <button class="btn" id="lapBtn" type="button" disabled>Lap</button>
+            <button class="btn" id="stopwatchReset" type="button">Reset</button>
+          </div>
+          <div class="laps" id="laps" aria-label="Lap times"></div>
+        </div>
+      </section>
+
+      <aside class="side-column">
+        <section class="card" aria-labelledby="setTimerTitle">
+          <div class="section-title">
+            <h2 id="setTimerTitle">Set your timer</h2>
+            <span class="section-hint">Custom duration</span>
+          </div>
+          <div class="input-row">
+            <div class="field"><label for="hours">Hours</label><input id="hours" type="number" min="0" max="99" value="0" inputmode="numeric"></div>
+            <div class="field"><label for="minutes">Minutes</label><input id="minutes" type="number" min="0" max="59" value="5" inputmode="numeric"></div>
+            <div class="field"><label for="seconds">Seconds</label><input id="seconds" type="number" min="0" max="59" value="0" inputmode="numeric"></div>
+          </div>
+          <div class="message" id="inputMessage" role="alert"></div>
+          <div class="section-title" style="margin: 7px 0 0"><h2>Quick presets</h2><span class="section-hint">Tap to load</span></div>
+          <div class="presets" id="presets">
+            <button class="preset" data-minutes="1" type="button">1 min</button>
+            <button class="preset selected" data-minutes="5" type="button">5 min</button>
+            <button class="preset" data-minutes="10" type="button">10 min</button>
+            <button class="preset" data-minutes="15" type="button">15 min</button>
+            <button class="preset" data-minutes="25" type="button">25 min</button>
+            <button class="preset" data-minutes="30" type="button">30 min</button>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="preferencesTitle">
+          <div class="section-title"><h2 id="preferencesTitle">Preferences</h2><span class="section-hint">Saved automatically</span></div>
+          <div class="sound-row">
+            <div><strong style="font-size:13px">Completion sound</strong><p>Play a tone when time is up</p></div>
+            <label class="switch" aria-label="Enable completion sound">
+              <input id="soundToggle" type="checkbox" checked><span class="slider"></span>
+            </label>
+          </div>
+          <p class="section-hint" style="line-height:1.6;margin:17px 0 0">Keyboard: Space starts or pauses · R resets · L records a lap (stopwatch)</p>
+        </section>
+      </aside>
+    </div>
+    <p class="footer-note">Tempo runs locally in your browser. Your preferences stay on this device.</p>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const $ = (id) => document.getElementById(id);
+      const circumference = 2 * Math.PI * 99;
+      const timerProgress = $("timerProgress");
+      const stopwatchProgress = $("stopwatchProgress");
+      timerProgress.style.strokeDasharray = circumference;
+      timerProgress.style.strokeDashoffset = circumference;
+      stopwatchProgress.style.strokeDasharray = circumference;
+      stopwatchProgress.style.strokeDashoffset = circumference;
+
+      const state = {
+        timer: { duration: 300000, remaining: 300000, endAt: null, running: false, raf: null },
+        stopwatch: { elapsed: 0, startedAt: null, running: false, raf: null, laps: [], lastLap: 0 },
+        activeMode: "timer",
+        sound: true
+      };
+
+      function readPrefs() {
+        try {
+          const saved = JSON.parse(localStorage.getItem("tempo-preferences") || "{}");
+          if (saved.theme === "light" || saved.theme === "dark") setTheme(saved.theme, false);
+          if (typeof saved.sound === "boolean") state.sound = saved.sound;
+        } catch (_) { /* Ignore unavailable or invalid saved preferences. */ }
+        $("soundToggle").checked = state.sound;
+      }
+      function savePrefs() {
+        try {
+          localStorage.setItem("tempo-preferences", JSON.stringify({
+            theme: document.documentElement.dataset.theme || "dark",
+            sound: state.sound
+          }));
+        } catch (_) { /* Storage may be disabled; the app still works. */ }
+      }
+      function setTheme(theme, persist = true) {
+        document.documentElement.dataset.theme = theme;
+        $("themeBtn").textContent = theme === "dark" ? "☼" : "☾";
+        $("themeBtn").setAttribute("aria-label", theme === "dark" ? "Switch to light theme" : "Switch to dark theme");
+        if (persist) savePrefs();
+      }
+      function formatTimer(ms) {
+        const total = Math.max(0, Math.ceil(ms / 1000));
+        const h = Math.floor(total / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        const s = total % 60;
+        return [h, m, s].map(v => String(v).padStart(2, "0")).join(":");
+      }
+      function formatStopwatch(ms) {
+        const total = Math.max(0, Math.floor(ms));
+        const h = Math.floor(total / 3600000);
+        const m = Math.floor((total % 3600000) / 60000);
+        const s = Math.floor((total % 60000) / 1000);
+        const cs = Math.floor((total % 1000) / 10);
+        return `${[h, m, s].map(v => String(v).padStart(2, "0")).join(":")}<small>.${String(cs).padStart(2, "0")}</small>`;
+      }
+      function showToast(message) {
+        const toast = $("toast");
+        toast.textContent = message;
+        toast.classList.add("show");
+        clearTimeout(showToast.timeout);
+        showToast.timeout = setTimeout(() => toast.classList.remove("show"), 3200);
+      }
+      function beep() {
+        if (!state.sound) return;
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) return;
+          const context = new AudioContextClass();
+          [0, 0.22, 0.44].forEach((delay, index) => {
+            const oscillator = context.createOscillator();
+            const gain = context.createGain();
+            oscillator.type = "sine";
+            oscillator.frequency.value = [660, 880, 660][index];
+            gain.gain.setValueAtTime(0.0001, context.currentTime + delay);
+            gain.gain.exponentialRampToValueAtTime(0.16, context.currentTime + delay + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + delay + 0.19);
+            oscillator.connect(gain);
+            gain.connect(context.destination);
+            oscillator.start(context.currentTime + delay);
+            oscillator.stop(context.currentTime + delay + 0.2);
+          });
+          setTimeout(() => context.close().catch(() => {}), 1000);
+        } catch (_) { /* Audio may be blocked by browser settings. */ }
+      }
+
+      function updateTimerUI() {
+        const t = state.timer;
+        $("timerDisplay").textContent = formatTimer(t.remaining);
+        const ratio = t.duration > 0 ? t.remaining / t.duration : 0;
+        timerProgress.style.strokeDashoffset = circumference * (1 - Math.max(0, Math.min(1, ratio)));
+        $("timerStart").textContent = t.running ? "Pause" : (t.remaining < t.duration && t.remaining > 0 ? "Resume" : "Start timer");
+        $("timerStatus").textContent = t.running ? "Counting down…" : (t.remaining === 0 ? "Timer completed" : (t.remaining < t.duration ? "Paused" : "Ready when you are"));
+        $("timerRingWrap").classList.toggle("complete", t.remaining === 0);
+      }
+      function finishTimer() {
+        const t = state.timer;
+        t.running = false;
+        t.remaining = 0;
+        t.endAt = null;
+        if (t.raf) cancelAnimationFrame(t.raf);
+        t.raf = null;
+        updateTimerUI();
+        showToast("Time is up! Your countdown is complete.");
+        beep();
+      }
+      function timerFrame() {
+        const t = state.timer;
+        if (!t.running) return;
+        t.remaining = Math.max(0, t.endAt - Date.now());
+        if (t.remaining <= 0) { finishTimer(); return; }
+        updateTimerUI();
+        t.raf = requestAnimationFrame(timerFrame);
+      }
+      function startPauseTimer() {
+        const t = state.timer;
+        if (t.running) {
+          t.remaining = Math.max(0, t.endAt - Date.now());
+          t.running = false;
+          t.endAt = null;
+          if (t.raf) cancelAnimationFrame(t.raf);
+          t.raf = null;
+          updateTimerUI();
+          return;
+        }
+        if (t.remaining <= 0) {
+          showToast("Set a duration greater than zero first.");
+          return;
+        }
+        t.running = true;
+        t.endAt = Date.now() + t.remaining;
+        updateTimerUI();
+        t.raf = requestAnimationFrame(timerFrame);
+      }
+      function resetTimer() {
+        const t = state.timer;
+        t.running = false;
+        if (t.raf) cancelAnimationFrame(t.raf);
+        t.raf = null;
+        t.endAt = null;
+        t.remaining = t.duration;
+        $("timerRingWrap").classList.remove("complete");
+        updateTimerUI();
+      }
+      function getInputDuration() {
+        const values = ["hours", "minutes", "seconds"].map(id => {
+          const input = $(id);
+          const raw = input.value.trim();
+          if (raw === "" || !/^\d+$/.test(raw)) return null;
+          const n = Number(raw);
+          if (!Number.isSafeInteger(n)) return null;
+          return n;
+        });
+        if (values.some(v => v === null)) return { error: "Enter whole numbers in all three fields." };
+        const [h, m, s] = values;
+        if (h > 99 || m > 59 || s > 59) return { error: "Use 0–99 hours and 0–59 minutes or seconds." };
+        const duration = ((h * 3600) + (m * 60) + s) * 1000;
+        if (duration <= 0) return { error: "Choose a duration greater than zero." };
+        return { duration };
+      }
+      function applyCustomDuration() {
+        const result = getInputDuration();
+        $("inputMessage").textContent = result.error || "";
+        if (result.error) return false;
+        if (state.timer.running) {
+          state.timer.running = false;
+          if (state.timer.raf) cancelAnimationFrame(state.timer.raf);
+        }
+        state.timer.duration = result.duration;
+        state.timer.remaining = result.duration;
+        state.timer.endAt = null;
+        state.timer.raf = null;
+        updateTimerUI();
+        return true;
+      }
+      function loadPreset(minutes) {
+        $("hours").value = 0;
+        $("minutes").value = minutes;
+        $("seconds").value = 0;
+        document.querySelectorAll(".preset").forEach(button => {
+          button.classList.toggle("selected", Number(button.dataset.minutes) === minutes);
+        });
+        $("inputMessage").textContent = "";
+        applyCustomDuration();
+      }
+
+      function updateStopwatchUI() {
+        const s = state.stopwatch;
+        const elapsed = s.running ? s.elapsed + (Date.now() - s.startedAt) : s.elapsed;
+        $("stopwatchDisplay").innerHTML = formatStopwatch(elapsed);
+        // A gentle 60-second visual cycle; the numeric display remains the source of truth.
+        stopwatchProgress.style.strokeDashoffset = circumference * (1 - ((elapsed % 60000) / 60000));
+        $("stopwatchStart").textContent = s.running ? "Pause" : (s.elapsed > 0 ? "Resume" : "Start");
+        $("stopwatchStatus").textContent = s.running ? "Stopwatch running…" : (s.elapsed > 0 ? "Paused" : "Ready to begin");
+        $("lapBtn").disabled = !s.running;
+      }
+      function stopwatchFrame() {
+        const s = state.stopwatch;
+        if (!s.running) return;
+        updateStopwatchUI();
+        s.raf = requestAnimationFrame(stopwatchFrame);
+      }
+      function toggleStopwatch() {
+        const s = state.stopwatch;
+        if (s.running) {
+          s.elapsed += Date.now() - s.startedAt;
+          s.startedAt = null;
+          s.running = false;
+          if (s.raf) cancelAnimationFrame(s.raf);
+          s.raf = null;
+          updateStopwatchUI();
+        } else {
+          s.startedAt = Date.now();
+          s.running = true;
+          updateStopwatchUI();
+          s.raf = requestAnimationFrame(stopwatchFrame);
+        }
+      }
+      function addLap() {
+        const s = state.stopwatch;
+        if (!s.running) return;
+        const nowElapsed = s.elapsed + (Date.now() - s.startedAt);
+        const lap = nowElapsed - s.lastLap;
+        s.lastLap = nowElapsed;
+        s.laps.unshift({ number: s.laps.length + 1, total: nowElapsed, lap });
+        renderLaps();
+      }
+      function renderLaps() {
+        const laps = state.stopwatch.laps;
+        $("laps").innerHTML = laps.map((lap, index) =>
+          `<div class="lap-row"><span>Lap ${laps.length - index}</span><strong>${formatLap(lap.lap)}</strong><span>${formatLap(lap.total)}</span></div>`
+        ).join("");
+      }
+      function formatLap(ms) {
+        const h = Math.floor(ms / 3600000);
+        const m = Math.floor((ms % 3600000) / 60000);
+        const s = Math.floor((ms % 60000) / 1000);
+        const cs = Math.floor((ms % 1000) / 10);
+        return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}.${String(cs).padStart(2,"0")}`;
+      }
+      function resetStopwatch() {
+        const s = state.stopwatch;
+        s.running = false;
+        if (s.raf) cancelAnimationFrame(s.raf);
+        s.raf = null;
+        s.elapsed = 0;
+        s.startedAt = null;
+        s.laps = [];
+        s.lastLap = 0;
+        renderLaps();
+        updateStopwatchUI();
+      }
+      function switchMode(mode) {
+        state.activeMode = mode;
+        const isTimer = mode === "timer";
+        $("timerPanel").hidden = !isTimer;
+        $("stopwatchPanel").hidden = isTimer;
+        $("timerTab").classList.toggle("active", isTimer);
+        $("stopwatchTab").classList.toggle("active", !isTimer);
+        $("timerTab").setAttribute("aria-selected", String(isTimer));
+        $("stopwatchTab").setAttribute("aria-selected", String(!isTimer));
+      }
+
+      $("timerStart").addEventListener("click", startPauseTimer);
+      $("timerReset").addEventListener("click", resetTimer);
+      $("stopwatchStart").addEventListener("click", toggleStopwatch);
+      $("stopwatchReset").addEventListener("click", resetStopwatch);
+      $("lapBtn").addEventListener("click", addLap);
+      $("timerTab").addEventListener("click", () => switchMode("timer"));
+      $("stopwatchTab").addEventListener("click", () => switchMode("stopwatch"));
+      $("themeBtn").addEventListener("click", () => {
+        setTheme((document.documentElement.dataset.theme || "dark") === "dark" ? "light" : "dark");
+      });
+      $("soundToggle").addEventListener("change", event => {
+        state.sound = event.target.checked;
+        savePrefs();
+      });
+      document.querySelectorAll(".preset").forEach(button => {
+        button.addEventListener("click", () => loadPreset(Number(button.dataset.minutes)));
+      });
+      ["hours", "minutes", "seconds"].forEach(id => {
+        $(id).addEventListener("change", () => {
+          document.querySelectorAll(".preset").forEach(button => button.classList.remove("selected"));
+          applyCustomDuration();
+        });
+        $(id).addEventListener("keydown", event => {
+          if (event.key === "Enter") { event.preventDefault(); applyCustomDuration(); }
+        });
+      });
+      document.addEventListener("keydown", event => {
+        const target = event.target;
+        const isTyping = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target.isContentEditable;
+        if (isTyping || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (event.code === "Space") {
+          event.preventDefault();
+          if (state.activeMode === "timer") startPauseTimer(); else toggleStopwatch();
+        } else if (event.key.toLowerCase() === "r") {
+          if (state.activeMode === "timer") resetTimer(); else resetStopwatch();
+        } else if (event.key.toLowerCase() === "l" && state.activeMode === "stopwatch") {
+          addLap();
+        }
+      });
+
+      function updateClock() {
+        $("clock").textContent = new Intl.DateTimeFormat(undefined, {
+          hour: "2-digit", minute: "2-digit", second: "2-digit"
+        }).format(new Date());
+      }
+      // Reconcile against timestamps after tab visibility changes; the countdown never depends on tick count.
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+          if (state.timer.running) {
+            state.timer.remaining = Math.max(0, state.timer.endAt - Date.now());
+            if (state.timer.remaining <= 0) finishTimer(); else updateTimerUI();
+          }
+          updateStopwatchUI();
+          updateClock();
+        }
+      });
+      window.addEventListener("pageshow", () => {
+        if (state.timer.running) {
+          state.timer.remaining = Math.max(0, state.timer.endAt - Date.now());
+          if (state.timer.remaining <= 0) finishTimer();
+        }
+        updateTimerUI();
+        updateStopwatchUI();
+      });
+
+      readPrefs();
+      updateClock();
+      setInterval(updateClock, 1000);
+      updateTimerUI();
+      updateStopwatchUI();
+    })();
+  </script>
+</body>
+</html>
